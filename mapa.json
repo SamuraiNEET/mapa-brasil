@@ -1,0 +1,14 @@
+{
+ "versao": "2026-12-16",
+ "parte": 47185920,
+ "base": {
+  "arquivo": "2026-12-16/base",
+  "bytes": 888716625,
+  "zmin": 0
+ },
+ "locais": {
+  "arquivo": "2026-12-16/locais",
+  "bytes": 140394132,
+  "zmin": 13
+ }
+}
