@@ -8,7 +8,9 @@ import java.util.*;
 /** Mapa do Brasil para GPS: gera base.pmtiles (z0-14) e locais.pmtiles (z12-15) a partir do Overture Maps. */
 public class Mapa implements Profile {
   final boolean pois;
-  Mapa(boolean pois){ this.pois = pois; }
+  /** mapa visto de longe (zoom 0 a 9): as estradas saem inteiras, sem descartar os trechos curtos */
+  final boolean longe;
+  Mapa(boolean pois, boolean longe){ this.pois = pois; this.longe = longe; }
 
   static final Map<String,Integer> ROADZ = Map.ofEntries(
     Map.entry("motorway",4), Map.entry("trunk",5), Map.entry("primary",7), Map.entry("secondary",9), Map.entry("tertiary",11),
@@ -34,6 +36,10 @@ public class Mapa implements Profile {
     if(a <= 0 && b >= 1) f.setAttr(k, val); else f.linearRange(a, b).setAttr(k, val);
   }
 
+  Object valor(String ref){ return longe ? com.onthegomap.planetiler.util.ZoomFunction.minZoom(8, ref) : ref; }
+  void refRodovia(SourceFeature s, FeatureCollector.Feature f){
+    for(var r : s.getStruct("routes").asList()){ var ref = r.get("ref").asString(); if(ref != null){ var net = r.get("network").asString(); f.setAttr("r", valor(net != null && net.startsWith("BR:") && net.length() == 5 && !ref.contains("-") ? net.substring(3) + "-" + ref : "BR".equals(net) && !ref.contains("-") ? "BR-" + ref : ref)); break; } }
+  }
   void road(SourceFeature s, FeatureCollector out){
     String st = s.getString("subtype"), cl = s.getString("class"); 
     if("rail".equals(st)){ if(!"subway".equals(cl)) out.line("trilhos").setMinZoom(11).setAttr("k", cl).setMinPixelSize(0); return; }
@@ -46,9 +52,10 @@ public class Mapa implements Profile {
     var f = out.line("ruas").setMinZoom(z).setMinPixelSize(0).setBufferPixels(8).setPixelToleranceAtMaxZoom(.1)
       .setAttr("k", cl).setAttr("n", com.onthegomap.planetiler.util.ZoomFunction.minZoom(z >= 13 ? 14 : 12, s.getStruct("names").get("primary").asString()));
     int d = z >= 13 ? 14 : 12;
+    if(longe){ if("link".equals(sub)) f.setAttr("l", 1); refRodovia(s, f); return; }
     if("link".equals(sub)) f.setAttr("l", 1);
     if("alley".equals(sub) || "parking_aisle".equals(sub) || "driveway".equals(sub)) f.setAttr("l", 2);
-    for(var r : s.getStruct("routes").asList()){ var ref = r.get("ref").asString(); if(ref != null){ var net = r.get("network").asString(); f.setAttr("r", net != null && net.startsWith("BR:") && net.length() == 5 && !ref.contains("-") ? net.substring(3) + "-" + ref : "BR".equals(net) && !ref.contains("-") ? "BR-" + ref : ref); break; } }
+    refRodovia(s, f);
     // sentido: 1 = mão única no sentido do traçado, -1 = no sentido contrário; sem o atributo = mão dupla
     for(var a : s.getStruct("access_restrictions").asList()){
       var w = a.get("when"); if(!"denied".equals(a.get("access_type").asString()) || !motor(w)) continue;
@@ -119,7 +126,10 @@ public class Mapa implements Profile {
       case "segment" -> road(s, out);
       case "infrastructure" -> infra(s, out);
       case "pontos" -> { if(s.isPoint()) out.point("onibus").setMinZoom(14).setBufferPixels(0).setAttr("k", "ponto").setAttr("n", s.getString("nome")).setAttr("l", s.getString("linhas")); }
-      case "terminais" -> { if(s.canBePolygon()) out.polygon("terminais").setMinZoom(14).setMinPixelSize(0).setPixelToleranceAtMaxZoom(0).setBufferPixels(4).setAttr("k", s.getString("k")); }
+      case "terminais" -> { if(s.canBePolygon()) out.polygon("terminais").setMinZoom(14).setSortKey(List.of("patio","grama","plataforma","predio").indexOf(s.getString("k"))).setMinPixelSize(0).setPixelToleranceAtMaxZoom(0).setBufferPixels(4).setAttr("k", s.getString("k")); }
+      /* pistas de dentro dos terminais, desenhadas pelo Renato (vias.py): mão única no sentido do traçado, 5,6 m de largura */
+      case "vias" -> { if(s.canBeLine() && String.valueOf(s.getString("tipo")).startsWith("rua:")) out.line("ruas").setMinZoom(14).setMinPixelSize(0).setBufferPixels(8).setPixelToleranceAtMaxZoom(0).setAttr("k", s.getString("tipo").substring(4)).setAttr("o", 1).setAttr("n", s.getString("terminal"));   /* rua de mão única com o traçado corrigido pela foto */
+        else if(s.canBeLine()){ boolean via = !"asfalto".equals(s.getString("tipo")); var f = out.line("ruas").setMinZoom(14).setMinPixelSize(0).setBufferPixels(8).setPixelToleranceAtMaxZoom(0).setAttr("k", via ? "busway" : "service"); if(!via) f.setAttr("l", 1).setAttr("a", 1); else f.setAttr("l", 2).setAttr("o", 1).setAttr("n", s.getString("terminal")); } }
       case "ocean" -> { if(s.canBePolygon()) out.polygon("agua").setMinZoom(0).setMinPixelSize(2).setBufferPixels(4).setPixelToleranceAtMaxZoom(.35).setPixelTolerance(.35); }
       case "water" -> {
         String c = s.getString("class"), st = s.getString("subtype"), n = s.getStruct("names").get("primary").asString();
@@ -177,7 +187,7 @@ public class Mapa implements Profile {
       // as ruas de mão única não podem ser unidas: a união pode inverter o sentido do traçado
       List<VectorTile.Feature> one = new ArrayList<>(), two = new ArrayList<>();
       for(var i : items) (i.tags().containsKey("o") || i.tags().containsKey("vb") ? one : two).add(i);
-      var r = new ArrayList<>(FeatureMerge.mergeLineStrings(two, z >= 13 ? 0 : z >= 11 ? .5 : 2, z >= 14 ? .1 : .25, 8)); r.addAll(unirNoSentido(one)); return r;
+      var r = new ArrayList<>(FeatureMerge.mergeLineStrings(two, longe || z >= 13 ? 0 : z >= 11 ? .5 : 2, z >= 14 ? .1 : .25, 8)); r.addAll(unirNoSentido(one)); return r;
     }
     if(layer.equals("rios") || layer.equals("limites") || layer.equals("trilhos")) return FeatureMerge.mergeLineStrings(items, z >= 13 ? 0 : 1, .25, 4);
     if(layer.equals("agua") || layer.equals("areas")) return z >= 14 ? FeatureMerge.mergeMultiPolygon(items) : FeatureMerge.mergeOverlappingPolygons(items, 1);
@@ -187,11 +197,12 @@ public class Mapa implements Profile {
   @Override public String attribution(){ return "<a href=\"https://www.openstreetmap.org/copyright\">© OpenStreetMap</a>, <a href=\"https://overturemaps.org\">Overture Maps Foundation</a>"; }
 
   public static void main(String[] a) throws Exception {
-    boolean pois = a[0].equals("locais");
-    String mz = pois ? "15" : "14";
-    var args = Arguments.fromArgsOrConfigFile("--minzoom=" + (pois ? 13 : 0), "--maxzoom=" + mz, "--render_maxzoom=" + mz, "--force", "--bounds=-74.1,-33.9,-28.6,5.4");
-    var p = Planetiler.create(args).setProfile(new Mapa(pois));
-    for(var s : pois ? List.of("place") : List.of("segment","water","land_use","division_boundary","division","infrastructure","ocean","terminais","pontos")) p.addParquetSource(s, List.of(Path.of("ov", s + ".parquet")));
-    p.overwriteOutput(Path.of(pois ? "out/locais.pmtiles" : "out/base.pmtiles")).run();
+    boolean pois = a[0].equals("locais"), longe = a[0].equals("longe");
+    String mz = pois ? "15" : longe ? "9" : "14";
+    // de longe aparecem mar e névoa em volta do Brasil: a área é maior
+    var args = Arguments.fromArgsOrConfigFile("--minzoom=" + (pois ? 13 : 0), "--maxzoom=" + mz, "--render_maxzoom=" + mz, "--force", longe ? "--bounds=-84,-42,-20,14" : "--bounds=-74.1,-33.9,-28.6,5.4");
+    var p = Planetiler.create(args).setProfile(new Mapa(pois, longe));
+    for(var s : pois ? List.of("place") : longe ? List.of("segment","water","land_use","division_boundary","division","ocean") : List.of("segment","water","land_use","division_boundary","division","infrastructure","ocean","terminais","vias","pontos")) p.addParquetSource(s, List.of(Path.of(longe ? "ovl" : "ov", s + ".parquet")));
+    p.overwriteOutput(Path.of("out/" + a[0] + ".pmtiles")).run();
   }
 }
