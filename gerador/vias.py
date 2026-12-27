@@ -47,7 +47,8 @@ V={'terminal-aero-rancho':{'M':[[2.38612, 0.02473, 344.76005], [-0.02473, 2.3861
  'entrada pela Mascarenhas de Moraes':[(999,76),(1040,78),(1068,105),(1075,145),(1060,200)],
  'entrada leste e pista da Coronel Antonino, com saída para a Santo Ângelo':[(1294,-87),(1240,-15),(1195,38),(1145,98),(1100,152),(1060,200),(964,316),(874,433),(603,754),(414,981),(373,1021),(319,1038),(265,1024),(218,1006),(175,985),(147,950)],
  'retorno sul, para a pista ao oeste da plataforma leste':[(319,1038),(281,1018),(264,990),(262,962)],
- 'retorno norte, da pista central para a pista da Coronel Antonino':[(770,339),(800,303),(835,290),(868,303),(890,335),(893,378),(874,433)]}},
+ 'retorno norte, da pista central para a pista da Coronel Antonino':[(770,339),(800,303),(835,290),(868,303),(890,335),(893,378),(874,433)],
+ 'saída norte para a Mascarenhas de Moraes, virando à esquerda':[(782, 128), (777.8, 109.5), (765.3, 90.6), (744.8, 78.3), (717.1, 76.0), (677.9, 84.6), (622.6, 100.9)]}},
 # Nova Bahia: contorno e setas sobre foto, alinhada pela plataforma (band9.py)
 'terminal-nova-bahia':{'M':[[1.56733, 0.00079, 614.27419], [-0.00079, 1.56733, 660.68417]],'vias':{
  'entrada pela Cônsul Assaf Trad e pista oeste':[(32,751),(68,795),(112,838),(150,864),(190,878),(232,863),(270,825),(300,790),(700,314),(745,264),(790,234)],
